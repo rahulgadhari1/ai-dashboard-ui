@@ -57,7 +57,7 @@ interface WidgetDefinition {
 // =====================================================
 
 @Component({
-  selector: 'app-root',
+  selector: 'app-dashboard',
   standalone: true,
   imports: [
     CommonModule,

@@ -1,0 +1,143 @@
+<div class="approval-page">
+
+  <header class="page-header">
+    <div>
+      <h2>Semantic Definition Approval</h2>
+      <p>
+        Review schema-derived semantic definitions before
+        enabling them for AI-generated SQL.
+      </p>
+    </div>
+
+    <button
+      class="refresh-button"
+      (click)="loadProposals()"
+      [disabled]="loading()">
+      Refresh
+    </button>
+  </header>
+
+  <section class="toolbar">
+
+    <label>
+      Connection
+      <input
+        [(ngModel)]="connectionId"
+        placeholder="Connection ID">
+    </label>
+
+    <button
+      (click)="loadProposals()"
+      [disabled]="loading()">
+      Load
+    </button>
+
+    <span class="count">
+      Pending proposals: {{ proposals().length }}
+    </span>
+
+  </section>
+
+  <div class="message error" *ngIf="error()">
+    {{ error() }}
+  </div>
+
+  <div class="message success" *ngIf="success()">
+    {{ success() }}
+  </div>
+
+  <div class="loading" *ngIf="loading()">
+    Loading semantic proposals...
+  </div>
+
+  <div class="table-container" *ngIf="!loading()">
+
+    <table>
+
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Type</th>
+          <th>Business Term</th>
+          <th>Schema</th>
+          <th>Table</th>
+          <th>Column</th>
+          <th>Aggregation</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      <tbody>
+
+        <tr *ngFor="let proposal of proposals()">
+
+          <td>{{ proposal.id }}</td>
+
+          <td>{{ proposal.definitionKind }}</td>
+
+          <td>
+            <input
+              [(ngModel)]="proposal.businessTerm"
+              class="term-input">
+          </td>
+
+          <td>{{ proposal.sourceSchema }}</td>
+
+          <td>{{ proposal.sourceTable }}</td>
+
+          <td>{{ proposal.sourceColumn }}</td>
+
+          <td>
+            <select [(ngModel)]="proposal.aggregation">
+              <option [ngValue]="null">None</option>
+              <option value="SUM">SUM</option>
+              <option value="AVG">AVG</option>
+              <option value="MIN">MIN</option>
+              <option value="MAX">MAX</option>
+              <option value="COUNT">COUNT</option>
+              <option value="COUNT_DISTINCT">
+                COUNT DISTINCT
+              </option>
+            </select>
+          </td>
+
+          <td>
+            <span class="status">
+              {{ proposal.status }}
+            </span>
+          </td>
+
+          <td class="actions">
+
+            <button
+              class="approve"
+              (click)="approve(proposal)"
+              [disabled]="isBusy(proposal.id)">
+              Approve
+            </button>
+
+            <button
+              class="reject"
+              (click)="reject(proposal)"
+              [disabled]="isBusy(proposal.id)">
+              Reject
+            </button>
+
+          </td>
+
+        </tr>
+
+        <tr *ngIf="proposals().length === 0">
+          <td colspan="9" class="empty">
+            No pending semantic proposals.
+          </td>
+        </tr>
+
+      </tbody>
+
+    </table>
+
+  </div>
+
+</div>
