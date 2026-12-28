@@ -137,7 +137,10 @@ export class EChartFactoryService {
 
         if (type === 'line') {
           item.smooth = true;
-          item.showSymbol = groups.length > 1;
+          item.showSymbol = groups.length > 1 || categories.length <= 1;
+          if (categories.length <= 1) {
+            item.symbolSize = 10;
+          }
 
           if (area) {
             item.areaStyle = { opacity: 0.2 };
@@ -145,7 +148,7 @@ export class EChartFactoryService {
         }
 
         if (type === 'bar') {
-          item.barMaxWidth = 36;
+          item.barMaxWidth = categories.length <= 1 ? 64 : 36;
 
           if (stacked) {
             item.stack = `measure_${index}`;
@@ -380,7 +383,7 @@ export class EChartFactoryService {
     if (normalPoints.length) {
       series.push(
         createSeries(
-          'Other Products',
+          'Baseline',
           normalPoints,
           '#5470C6'
         )
@@ -390,7 +393,7 @@ export class EChartFactoryService {
     if (opportunityPoints.length) {
       series.push(
         createSeries(
-          'Opportunity',
+          'Highlight',
           opportunityPoints,
           '#EE6666'
         )
@@ -427,8 +430,8 @@ export class EChartFactoryService {
             .join('');
 
           const status = point.opportunity
-            ? 'Opportunity'
-            : 'Other';
+            ? 'Highlight'
+            : 'Baseline';
 
           return `
             <div style="min-width:180px">
@@ -546,7 +549,7 @@ export class EChartFactoryService {
       normalized === 'yes' ||
       normalized === '1' ||
       normalized === 'opportunity' ||
-      normalized.startsWith('top quartile prescriptions')
+      normalized.startsWith('top quartile')
     );
   }
 
@@ -856,7 +859,25 @@ export class EChartFactoryService {
       return [configured];
     }
 
-    return this.numericFields(data);
+    const numeric = this.numericFields(data);
+    return this.prioritizePrimaryMeasures(numeric);
+  }
+
+  private prioritizePrimaryMeasures(fields: string[]): string[] {
+    if (fields.length <= 1) {
+      return fields;
+    }
+    const score = (field: string): number => {
+      const lower = field.toLowerCase();
+      if (lower.includes('amount') || lower.includes('revenue') || lower.includes('sales') || lower.includes('value')) {
+        return 0;
+      }
+      if (lower.includes('rate') || lower.includes('pct') || lower.includes('ratio')) {
+        return 2;
+      }
+      return 1;
+    };
+    return [...fields].sort((a, b) => score(a) - score(b));
   }
 
   private seriesField(

@@ -481,16 +481,20 @@ export class App implements OnDestroy {
       this.response?.datasets?.chartType ?? this.response?.chartType ?? ''
     ).toUpperCase();
 
-    if (responseChartType === 'MULTI_LINE_CHART') {
+    if (responseChartType === 'MULTI_LINE_CHART' || responseChartType === 'LINE_CHART') {
       const primaryChart = widgets.find(w =>
         w && (w.type === 'LINE_CHART' || w.type === 'BAR_CHART' || w.type === 'AREA_CHART')
       );
       if (primaryChart) {
-        primaryChart.type = 'MULTI_LINE_CHART';
+        primaryChart.type = responseChartType;
         if (!primaryChart.xAxis && typeof this.response?.datasets?.xAxis === 'string') {
           primaryChart.xAxis = this.response.datasets.xAxis;
         }
-        if (!primaryChart.seriesField && typeof this.response?.datasets?.seriesDimension === 'string') {
+        if (
+          responseChartType === 'MULTI_LINE_CHART' &&
+          !primaryChart.seriesField &&
+          typeof this.response?.datasets?.seriesDimension === 'string'
+        ) {
           primaryChart.seriesField = this.response.datasets.seriesDimension;
         }
         this.adaptSingleBucketMultiSeriesChart(primaryChart);
