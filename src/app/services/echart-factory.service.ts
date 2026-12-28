@@ -118,12 +118,13 @@ export class EChartFactoryService {
           );
         });
 
+        const formattedGroup = group === null ? null : this.formatLabel(group);
         const item: any = {
-          name: group === null
+          name: formattedGroup === null
             ? this.pretty(measure)
             : measures.length === 1
-              ? group
-              : `${group} - ${this.pretty(measure)}`,
+              ? formattedGroup
+              : `${formattedGroup} - ${this.pretty(measure)}`,
 
           type,
 
@@ -233,7 +234,7 @@ export class EChartFactoryService {
         radius: donut ? ['45%', '72%'] : '70%',
         center: ['50%', '45%'],
         data: [...grouped.entries()].map(
-          ([name, value]) => ({ name, value })
+          ([name, value]) => ({ name: this.formatLabel(name), value })
         )
       }]
     };
@@ -420,7 +421,7 @@ export class EChartFactoryService {
             .map(field =>
               `<div>
                 ${this.escapeHtml(this.pretty(field))}:
-                ${this.escapeHtml(String(row[field]))}
+                ${this.escapeHtml(this.formatLabel(row[field]))}
               </div>`
             )
             .join('');
@@ -628,12 +629,12 @@ export class EChartFactoryService {
 
       xAxis: {
         type: 'category',
-        data: xs
+        data: xs.map(v => this.formatLabel(v))
       },
 
       yAxis: {
         type: 'category',
-        data: ys
+        data: ys.map(v => this.formatLabel(v))
       },
 
       visualMap: {
@@ -678,7 +679,7 @@ export class EChartFactoryService {
         data: [...grouped.entries()]
           .filter(([, value]) => value >= 0)
           .map(([name, value]) => ({
-            name,
+            name: this.formatLabel(name),
             value
           }))
       }]
@@ -696,7 +697,7 @@ export class EChartFactoryService {
 
     const stages = data
       .map(row => ({
-        name: String(row[dimension] ?? ''),
+        name: this.formatLabel(row[dimension]),
         value: this.numeric(row[measure])
       }))
       .filter(stage =>
@@ -949,7 +950,18 @@ export class EChartFactoryService {
       return '';
     }
 
-    const text = String(value);
+    const text = String(value).trim();
+
+    if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+      const parsed = new Date(text);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
+      }
+    }
 
     const match = text.match(
       /^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/

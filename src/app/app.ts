@@ -10,8 +10,9 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 
 import { Subscription } from 'rxjs';
 
-import { AgentService } from './services/agent.service';
+import { AgentService, AgentStreamEvent } from './services/agent.service';
 import { EChartFactoryService } from './services/echart-factory.service';
+import { AgentStepLogItem, WidgetDefinition } from './model/widget-definition';
 
 // =====================================================
 // MODELS
@@ -22,34 +23,6 @@ interface FileItem {
   downloadUrl: string;
   size?: number;
   type?: string;
-}
-
-interface WidgetDefinition {
-  widgetId?: string;
-
-  title: string;
-  type: string;
-  dataSource: string;
-
-  metric?: string;
-  valueField?: string;
-  aggregation?: string;
-
-  xAxis?: string;
-  xaxis?: string;
-
-  yAxis?: string[] | string;
-  yaxis?: string[] | string;
-
-  seriesField?: string | null;
-
-  columns?: string[];
-
-  width?: number;
-  height?: number;
-
-  drillDown?: boolean;
-  chartCategory?: string;
 }
 
 // =====================================================
@@ -74,6 +47,18 @@ export class App implements OnDestroy {
   // =====================================================
 
   prompt = '';
+
+  sessionId = this.createSessionId();
+
+  connectionId = 'default';
+
+  activeFilters: Record<string, string> = {};
+
+  private basePrompt = '';
+
+  streamSteps: AgentStepLogItem[] = [];
+
+  showTraceDrawer = false;
 
   response: any = null;
 
@@ -121,6 +106,21 @@ export class App implements OnDestroy {
       maximumFractionDigits: 2
     });
 
+  private readonly monthNameToIndex: Record<string, string> = {
+    jan: '01',
+    feb: '02',
+    mar: '03',
+    apr: '04',
+    may: '05',
+    jun: '06',
+    jul: '07',
+    aug: '08',
+    sep: '09',
+    oct: '10',
+    nov: '11',
+    dec: '12'
+  };
+
   // =====================================================
   // CONSTRUCTOR
   // =====================================================
@@ -132,25 +132,110 @@ export class App implements OnDestroy {
   ) {}
 
   // =====================================================
-  // ANALYZE USER QUERY
+  // ANALYZE USER QUERY (SSE + DRILL-DOWN + FALLBACK)
   // =====================================================
 
-  analyze(): void {
+  analyze(overridePrompt?: string, drillDownFilters?: Record<string, string>): void {
 
-    const question = this.prompt?.trim();
+    const rawInput = (overridePrompt ?? this.prompt)?.trim();
 
-    if (!question || this.loading) {
+    if (!rawInput || this.loading) {
       return;
     }
+
+    if (drillDownFilters) {
+      if (!this.basePrompt) {
+        this.basePrompt = this.stripDrillDownSuffix(
+          this.stripDrillDownSuffix(this.response?.prompt || this.prompt) || rawInput
+        );
+      }
+      this.activeFilters = {
+        ...this.activeFilters,
+        ...drillDownFilters
+      };
+    } else if (overridePrompt !== undefined) {
+      const cleaned = this.stripDrillDownSuffix(overridePrompt);
+      if (!this.hasActiveFilters() || cleaned !== this.basePrompt) {
+        this.basePrompt = cleaned;
+      }
+    } else {
+      const cleaned = this.stripDrillDownSuffix(this.prompt);
+      if (!this.hasActiveFilters() || cleaned !== this.basePrompt) {
+        this.basePrompt = cleaned;
+      }
+    }
+
+    const question = this.rebuildPromptFromFilters() || rawInput;
+    this.prompt = question;
 
     this.loading = true;
     this.response = null;
     this.chartOptions = {};
+    this.streamSteps = [];
 
     this.startLoading();
 
     this.analyzeSubscription?.unsubscribe();
 
+    let receivedComplete = false;
+
+    this.analyzeSubscription = this.agentService.streamAnalyze({
+      sessionId: this.sessionId,
+      connectionId: this.connectionId,
+      message: question,
+      drillDownFilters: this.activeFilters,
+      includeDashboard: true
+    }).subscribe({
+      next: (evt: AgentStreamEvent) => {
+        if (this.destroyed) {
+          return;
+        }
+
+        if (evt.event === 'session' && evt.data?.sessionId) {
+          this.sessionId = String(evt.data.sessionId);
+          this.cdr.detectChanges();
+          return;
+        }
+
+        if (evt.event === 'step' && evt.data) {
+          this.stopLoadingInterval();
+          const stepItem = evt.data as AgentStepLogItem;
+          this.streamSteps = [...this.streamSteps, stepItem];
+          this.loadingMessage = `Step ${stepItem.step ?? this.streamSteps.length}: ${stepItem.toolName ?? 'agent'} (${stepItem.status ?? 'RUNNING'})`;
+          this.cdr.detectChanges();
+          return;
+        }
+
+        if (evt.event === 'complete' && evt.data) {
+          receivedComplete = true;
+          this.applyCompletedResponse(evt.data);
+          return;
+        }
+
+        if (evt.event === 'error') {
+          console.warn('Stream error event:', evt.data);
+        }
+      },
+      error: (streamError: any) => {
+        if (this.destroyed || receivedComplete) {
+          return;
+        }
+        console.warn('SSE stream failed, falling back to /api/analyze:', streamError);
+        this.fallbackAnalyze(question);
+      },
+      complete: () => {
+        if (this.destroyed) {
+          return;
+        }
+        if (this.loading && !receivedComplete) {
+          this.fallbackAnalyze(question);
+        }
+      }
+    });
+  }
+
+  private fallbackAnalyze(question: string): void {
+    this.analyzeSubscription?.unsubscribe();
     this.analyzeSubscription =
       this.agentService.analyze(question).subscribe({
 
@@ -160,17 +245,7 @@ export class App implements OnDestroy {
             return;
           }
 
-          console.log('Dashboard Response:', res);
-
-          this.response = res;
-
-          this.normalizeResponse();
-
-          this.buildCharts();
-
-          this.stopLoading();
-
-          this.cdr.detectChanges();
+          this.applyCompletedResponse(res);
         },
 
         error: (error: any) => {
@@ -188,6 +263,146 @@ export class App implements OnDestroy {
           this.cdr.detectChanges();
         }
       });
+  }
+
+  private applyCompletedResponse(res: any): void {
+    console.log('Dashboard Response:', res);
+
+    this.response = res;
+
+    this.normalizeResponse();
+
+    this.buildCharts();
+
+    this.stopLoading();
+
+    this.cdr.detectChanges();
+  }
+
+  // =====================================================
+  // MULTI-TURN DRILL-DOWN HELPERS
+  // =====================================================
+
+  onChartClick(event: any, widget: WidgetDefinition): void {
+    if (!event) {
+      return;
+    }
+
+    const nextFilters: Record<string, string> = {};
+    const xField = widget?.xAxis ?? widget?.xaxis ?? 'bucket';
+    const seriesField = widget?.seriesField;
+
+    if (event.name !== undefined && event.name !== null && String(event.name).trim() !== '') {
+      const rawName = String(event.name).trim();
+      nextFilters[xField] = this.isMonthLikeField(xField)
+        ? this.normalizeMonthFilter(rawName)
+        : rawName;
+    }
+
+    if (seriesField && event.seriesName && !String(event.seriesName).includes(' - ')) {
+      nextFilters[seriesField] = String(event.seriesName).trim();
+    }
+
+    if (!Object.keys(nextFilters).length) {
+      return;
+    }
+
+    if (!this.basePrompt) {
+      this.basePrompt = this.stripDrillDownSuffix(this.response?.prompt || this.prompt || 'Analyze selection');
+    }
+
+    this.activeFilters = {
+      ...this.activeFilters,
+      ...nextFilters
+    };
+
+    const nextPrompt = this.rebuildPromptFromFilters();
+    this.analyze(nextPrompt);
+  }
+
+  removeFilter(key: string): void {
+    const updated = { ...this.activeFilters };
+    delete updated[key];
+    this.activeFilters = updated;
+
+    const nextPrompt = this.rebuildPromptFromFilters();
+    this.prompt = nextPrompt;
+
+    if (nextPrompt.trim() && !this.loading) {
+      this.analyze(nextPrompt);
+    }
+  }
+
+  clearFiltersAndSession(): void {
+    this.activeFilters = {};
+    this.prompt = this.basePrompt || this.stripDrillDownSuffix(this.prompt);
+    this.basePrompt = '';
+    this.streamSteps = [];
+    this.sessionId = this.createSessionId();
+  }
+
+  getActiveFilterEntries(): [string, string][] {
+    return Object.entries(this.activeFilters).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '');
+  }
+
+  toggleTraceDrawer(): void {
+    this.showTraceDrawer = !this.showTraceDrawer;
+  }
+
+  private hasActiveFilters(): boolean {
+    return this.getActiveFilterEntries().length > 0;
+  }
+
+  private isMonthLikeField(field: string): boolean {
+    const lower = field.toLowerCase();
+    return lower === 'month' || lower.endsWith('_month') || lower.includes('month');
+  }
+
+  private stripDrillDownSuffix(text: string): string {
+    return (text ?? '')
+      .replace(/\s*\(drill down:[^)]*\)\s*/gi, ' ')
+      .replace(/\s*\|\s*Filters:.*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private rebuildPromptFromFilters(): string {
+    const base = this.basePrompt || this.stripDrillDownSuffix(this.prompt);
+    const entries = this.getActiveFilterEntries();
+    if (!entries.length) {
+      return base;
+    }
+    const summary = entries.map(([k, v]) => `${k}=${v}`).join(', ');
+    return base ? `${base} (drill down: ${summary})` : `drill down: ${summary}`;
+  }
+
+  private normalizeMonthFilter(value: string): string {
+    const trimmed = value.trim();
+    const tzTimestampMatch = trimmed.match(/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i);
+    if (tzTimestampMatch) {
+      const parsed = new Date(trimmed);
+      if (!Number.isNaN(parsed.getTime())) {
+        const year = parsed.getFullYear();
+        const month = String(parsed.getMonth() + 1).padStart(2, '0');
+        return `${year}-${month}`;
+      }
+    }
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})(?:-\d{2})?/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2]}`;
+    }
+    const labelMatch = trimmed.match(/^(?:\d{1,2}\s+)?([A-Za-z]{3,})\s+(\d{4})$/);
+    if (labelMatch) {
+      const monthIdx = this.monthNameToIndex[labelMatch[1].slice(0, 3).toLowerCase()];
+      if (monthIdx) {
+        return `${labelMatch[2]}-${monthIdx}`;
+      }
+    }
+    return trimmed;
+  }
+
+  private createSessionId(): string {
+    return `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   }
 
   // =====================================================
@@ -229,7 +444,6 @@ export class App implements OnDestroy {
       widget.title = widget.title || this.defaultWidgetTitle(widget.type);
       widget.widgetId = widget.widgetId || `widget_${index + 1}`;
 
-      // Normalize legacy backend property names.
       if (!widget.xAxis && widget.xaxis) {
         widget.xAxis = widget.xaxis;
       }
@@ -259,10 +473,10 @@ export class App implements OnDestroy {
       ) {
         widget.seriesField = null;
       }
+
+      this.adaptSingleBucketMultiSeriesChart(widget);
     });
 
-    // Align the primary chart widget with the backend's data-driven chart type
-    // when multi-series time data is returned.
     const responseChartType = String(
       this.response?.datasets?.chartType ?? this.response?.chartType ?? ''
     ).toUpperCase();
@@ -279,7 +493,59 @@ export class App implements OnDestroy {
         if (!primaryChart.seriesField && typeof this.response?.datasets?.seriesDimension === 'string') {
           primaryChart.seriesField = this.response.datasets.seriesDimension;
         }
+        this.adaptSingleBucketMultiSeriesChart(primaryChart);
       }
+    }
+  }
+
+  private adaptSingleBucketMultiSeriesChart(widget: WidgetDefinition): void {
+    if (!this.isChartWidget(widget)) {
+      return;
+    }
+
+    const type = widget.type.toUpperCase();
+    if (
+      type !== 'MULTI_LINE_CHART' &&
+      type !== 'LINE_CHART' &&
+      type !== 'AREA_CHART'
+    ) {
+      return;
+    }
+
+    const dataset = this.getDataset(widget);
+    if (dataset.length < 2) {
+      return;
+    }
+
+    const xField = widget.xAxis ?? widget.xaxis;
+    const seriesField =
+      widget.seriesField ??
+      (typeof this.response?.datasets?.seriesDimension === 'string'
+        ? this.response.datasets.seriesDimension
+        : null);
+
+    if (!xField || !seriesField || xField === seriesField) {
+      return;
+    }
+
+    const distinctX = new Set(
+      dataset
+        .map(row => row?.[xField])
+        .filter(v => v !== null && v !== undefined && String(v).trim() !== '')
+        .map(v => String(v))
+    );
+
+    const distinctSeries = new Set(
+      dataset
+        .map(row => row?.[seriesField])
+        .filter(v => v !== null && v !== undefined && String(v).trim() !== '')
+        .map(v => String(v))
+    );
+
+    if (distinctX.size === 1 && distinctSeries.size > 1) {
+      widget.type = 'BAR_CHART';
+      widget.xAxis = seriesField;
+      widget.seriesField = null;
     }
   }
 
@@ -509,6 +775,18 @@ export class App implements OnDestroy {
 
     if (typeof value === 'string') {
       const text = value.trim();
+
+      if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+        const parsed = new Date(text);
+        if (!Number.isNaN(parsed.getTime())) {
+          return parsed.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+          });
+        }
+      }
+
       const match = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
 
       if (match) {

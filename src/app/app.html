@@ -58,6 +58,29 @@
           {{ loading ? loadingMessage : 'AI Ready' }}
         </span>
 
+        <span class="session-pill">
+          Session: {{ sessionId }}
+        </span>
+
+        <button
+          *ngIf="streamSteps.length || response?.sql"
+          type="button"
+          class="trace-btn"
+          (click)="toggleTraceDrawer()">
+          {{ showTraceDrawer ? 'Hide SQL & Steps' : 'SQL & Steps (' + streamSteps.length + ')' }}
+        </button>
+
+      </div>
+
+      <div *ngIf="getActiveFilterEntries().length" class="filter-bar">
+        <span class="filter-label">Drill-down filters:</span>
+        <span *ngFor="let entry of getActiveFilterEntries()" class="filter-chip">
+          {{ entry[0] }} = {{ entry[1] }}
+          <button type="button" (click)="removeFilter(entry[0])">×</button>
+        </span>
+        <button type="button" class="clear-btn" (click)="clearFiltersAndSession()">
+          Reset Session
+        </button>
       </div>
 
     </div>
@@ -78,8 +101,27 @@
         {{ loadingMessage }}
       </p>
 
+      <div *ngIf="streamSteps.length" class="stream-steps">
+        <div *ngFor="let st of streamSteps" class="stream-step-row">
+          <strong>#{{ st.step }} {{ st.toolName }}</strong>
+          <span class="step-status">[{{ st.status }}]</span>
+          <span *ngIf="st.thought"> — {{ st.thought }}</span>
+        </div>
+      </div>
+
     </div>
 
+  </div>
+
+  <div *ngIf="showTraceDrawer && (response?.sql || streamSteps.length)" class="widget-card trace-drawer">
+    <div class="widget-header">
+      <h3>Agent Trace &amp; SQL</h3>
+    </div>
+    <pre *ngIf="response?.sql" class="sql-block">{{ response.sql }}</pre>
+    <div *ngFor="let st of streamSteps" class="stream-step-row">
+      <strong>Step {{ st.step }} · {{ st.toolName }} ({{ st.status }})</strong>
+      <div class="step-obs">{{ st.observation }}</div>
+    </div>
   </div>
 
   <div
@@ -209,6 +251,7 @@
   <div
     echarts
     [options]="getChartOption(widget)"
+    (chartClick)="onChartClick($event, widget)"
     class="chart">
   </div>
 
