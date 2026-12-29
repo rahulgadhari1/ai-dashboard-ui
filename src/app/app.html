@@ -1,308 +1,297 @@
-<div class="container">
-
-  <div class="bg-orb orb-1"></div>
-  <div class="bg-orb orb-2"></div>
-  <div class="bg-orb orb-3"></div>
-
-  <header class="header">
-
-    <div class="hero">
-
-      <div class="hero-left">
-
-        <div class="hero-badge">
-          AI Powered Analytics
-        </div>
-
-        <h1>
-          AI Analytics Dashboard
-        </h1>
-
-        <p class="hero-subtitle">
-          Ask business questions in natural language and generate insights instantly.
-        </p>
-
+<!-- src/app/app.html -->
+<div class="workspace">
+  <!-- Header / Command Area -->
+  <section class="hero-section">
+    <div class="hero-text">
+      <div class="hero-badge">
+        <span class="pulse-dot"></span>
+        Schema-Agnostic AI Analytics
       </div>
-
+      <h1>Ask your data anything</h1>
+      <p class="hero-subtitle">
+        Ask business questions in plain English. Get validated SQL, interactive ECharts visualizations, and actionable insights in real time.
+      </p>
     </div>
 
-    <div class="search-card">
-
-      <div class="search-panel">
+    <div class="command-card">
+      <div class="command-bar">
+        <span class="search-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+        </span>
 
         <input
           type="text"
           [(ngModel)]="prompt"
-          placeholder="Ask a question..."
-          (keyup.enter)="analyze()">
+          placeholder="e.g., Show monthly revenue contribution by category..."
+          (keyup.enter)="analyze()"
+          [disabled]="loading" />
 
         <button
-          class="analyze-btn"
-          [disabled]="loading"
-          (click)="analyze()">
-
-          {{ loading ? 'Processing...' : 'Analyze' }}
-
-        </button>
-
-      </div>
-
-      <div class="ai-status">
-
-        <div
-          class="status-dot"
-          [class.active]="loading">
-        </div>
-
-        <span>
-          {{ loading ? loadingMessage : 'AI Ready' }}
-        </span>
-
-        <span class="session-pill">
-          Session: {{ sessionId }}
-        </span>
-
-        <button
-          *ngIf="streamSteps.length || response?.sql"
+          *ngIf="prompt && !loading"
           type="button"
-          class="trace-btn"
-          (click)="toggleTraceDrawer()">
-          {{ showTraceDrawer ? 'Hide SQL & Steps' : 'SQL & Steps (' + streamSteps.length + ')' }}
+          class="icon-clear-btn"
+          title="Clear prompt"
+          (click)="prompt = ''">
+          ×
         </button>
 
-      </div>
-
-      <div *ngIf="getActiveFilterEntries().length" class="filter-bar">
-        <span class="filter-label">Drill-down filters:</span>
-        <span *ngFor="let entry of getActiveFilterEntries()" class="filter-chip">
-          {{ entry[0] }} = {{ entry[1] }}
-          <button type="button" (click)="removeFilter(entry[0])">×</button>
-        </span>
-        <button type="button" class="clear-btn" (click)="clearFiltersAndSession()">
-          Reset Session
+        <button
+          type="button"
+          class="analyze-btn"
+          [disabled]="loading || !prompt.trim()"
+          (click)="analyze()">
+          <span *ngIf="loading" class="spinner"></span>
+          <span>{{ loading ? 'Analyzing...' : 'Analyze' }}</span>
         </button>
       </div>
 
-    </div>
+      <!-- Status & Actions Toolbar -->
+      <div class="status-toolbar">
+        <div class="status-left">
+          <span class="status-pill" [class.is-loading]="loading">
+            <span class="status-dot" [class.active]="loading"></span>
+            {{ loading ? loadingMessage : 'AI Ready' }}
+          </span>
+          <span class="session-pill" title="Active multi-turn session ID">
+            Session · {{ sessionId }}
+          </span>
+        </div>
 
-  </header>
+        <div class="status-right">
+          <button
+            *ngIf="streamSteps.length || response?.sql"
+            type="button"
+            class="toolbar-btn"
+            [class.active]="showTraceDrawer"
+            (click)="toggleTraceDrawer()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="16 18 22 12 16 6"/>
+              <polyline points="8 6 2 12 8 18"/>
+            </svg>
+            {{ showTraceDrawer ? 'Hide Trace' : 'SQL & Trace (' + streamSteps.length + ')' }}
+          </button>
 
-  <div
-    *ngIf="loading"
-    class="loading-section">
-
-    <div class="loading-card">
-
-      <h2>
-        AI Analysis In Progress
-      </h2>
-
-      <p>
-        {{ loadingMessage }}
-      </p>
-
-      <div *ngIf="streamSteps.length" class="stream-steps">
-        <div *ngFor="let st of streamSteps" class="stream-step-row">
-          <strong>#{{ st.step }} {{ st.toolName }}</strong>
-          <span class="step-status">[{{ st.status }}]</span>
-          <span *ngIf="st.thought"> — {{ st.thought }}</span>
+          <button
+            *ngIf="getActiveFilterEntries().length || response"
+            type="button"
+            class="toolbar-btn danger-hover"
+            (click)="clearFiltersAndSession()">
+            Reset
+          </button>
         </div>
       </div>
 
-    </div>
-
-  </div>
-
-  <div *ngIf="showTraceDrawer && (response?.sql || streamSteps.length)" class="widget-card trace-drawer">
-    <div class="widget-header">
-      <h3>Agent Trace &amp; SQL</h3>
-    </div>
-    <pre *ngIf="response?.sql" class="sql-block">{{ response.sql }}</pre>
-    <div *ngFor="let st of streamSteps" class="stream-step-row">
-      <strong>Step {{ st.step }} · {{ st.toolName }} ({{ st.status }})</strong>
-      <div class="step-obs">{{ st.observation }}</div>
-    </div>
-  </div>
-
-  <div
-    *ngIf="response && !loading"
-    class="dashboard">
-
-    <div class="dashboard-hero">
-
-      <h2>
-        Analytics Results
-      </h2>
-
-      <p class="summary">
-        {{ response.prompt }}
-      </p>
-
-    </div>
-
-    <div
-      *ngFor="let insight of response.insights"
-      class="insight-card">
-
-      <div class="insight-icon">
-        💡
+      <!-- Active Drill-Down Filters -->
+      <div *ngIf="getActiveFilterEntries().length" class="filter-bar">
+        <span class="filter-label">Active drill-down:</span>
+        <span *ngFor="let entry of getActiveFilterEntries()" class="filter-chip">
+          <span class="chip-key">{{ entry[0] }}</span>
+          <span class="chip-eq">=</span>
+          <span class="chip-val">{{ entry[1] }}</span>
+          <button type="button" (click)="removeFilter(entry[0])" aria-label="Remove filter">×</button>
+        </span>
       </div>
 
-      <div class="insight-content">
+      <!-- Suggested Prompts (Shown before first query) -->
+      <div *ngIf="!response && !loading" class="prompt-suggestions">
+        <span class="suggestion-label">Try asking:</span>
+        <button type="button" class="suggestion-chip" (click)="prompt = 'Show revenue contribution by category'; analyze()">
+          Revenue contribution by category
+        </button>
+        <button type="button" class="suggestion-chip" (click)="prompt = 'Compare monthly trends for top 5 items'; analyze()">
+          Monthly trends for top 5 items
+        </button>
+        <button type="button" class="suggestion-chip" (click)="prompt = 'Show performance breakdown table'; analyze()">
+          Performance breakdown table
+        </button>
+      </div>
+    </div>
+  </section>
 
-        <h3>
-          AI Insight
-        </h3>
-
-        <p>
-          {{ insight }}
-        </p>
-
+  <!-- Live Streaming Agent Progress -->
+  <section *ngIf="loading" class="loading-panel">
+    <div class="loading-card">
+      <div class="loading-header">
+        <div class="pulse-ring"></div>
+        <div>
+          <h2>Running AI Analysis</h2>
+          <p>{{ loadingMessage }}</p>
+        </div>
       </div>
 
+      <div *ngIf="streamSteps.length" class="timeline">
+        <div *ngFor="let st of streamSteps" class="timeline-item">
+          <div class="timeline-node"></div>
+          <div class="timeline-content">
+            <div class="timeline-top">
+              <strong>Step {{ st.step }} · {{ st.toolName }}</strong>
+              <span class="step-badge" [class.done]="st.status === 'SUCCESS' || st.status === 'COMPLETED'">
+                {{ st.status }}
+              </span>
+            </div>
+            <p *ngIf="st.thought" class="timeline-thought">{{ st.thought }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Skeleton preview while waiting -->
+      <div class="skeleton-grid" *ngIf="!streamSteps.length">
+        <div class="skeleton-card sk-kpi"></div>
+        <div class="skeleton-card sk-kpi"></div>
+        <div class="skeleton-card sk-kpi"></div>
+        <div class="skeleton-card sk-chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Collapsible Agent Trace & SQL Drawer -->
+  <section *ngIf="showTraceDrawer && (response?.sql || streamSteps.length)" class="trace-panel">
+    <div class="surface-card">
+      <div class="card-header">
+        <div>
+          <h3>Agent Trace &amp; Executed SQL</h3>
+          <p class="card-subtitle">Inspect the validated query and step-by-step reasoning</p>
+        </div>
+        <button
+          *ngIf="response?.sql"
+          type="button"
+          class="toolbar-btn"
+          (click)="copySql(response.sql)">
+          {{ sqlCopied ? 'Copied!' : 'Copy SQL' }}
+        </button>
+      </div>
+
+      <pre *ngIf="response?.sql" class="sql-block">{{ response.sql }}</pre>
+
+      <div *ngIf="streamSteps.length" class="trace-steps-list">
+        <div *ngFor="let st of streamSteps" class="trace-step-card">
+          <div class="trace-step-head">
+            <strong>#{{ st.step }} {{ st.toolName }}</strong>
+            <span class="step-badge">{{ st.status }}</span>
+          </div>
+          <div *ngIf="st.thought" class="trace-thought">{{ st.thought }}</div>
+          <pre *ngIf="st.observation" class="trace-obs">{{ st.observation }}</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dashboard Results -->
+  <section *ngIf="response && !loading" class="dashboard-body">
+    <div class="results-header">
+      <div>
+        <h2>Analytics Overview</h2>
+        <p class="results-prompt">{{ response.prompt }}</p>
+      </div>
+      <span class="widget-count-badge" *ngIf="response.layout?.widgets?.length">
+        {{ response.layout.widgets.length }} widgets
+      </span>
     </div>
 
-    <div
-      *ngIf="response.files?.length"
-      class="widget-card">
-
-      <div class="widget-header">
-        <h3>
-          Available Files
-        </h3>
+    <!-- AI Insights Banner Grid -->
+    <div *ngIf="response.insights?.length" class="insights-grid">
+      <div *ngFor="let insight of response.insights" class="insight-card">
+        <div class="insight-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/>
+          </svg>
+        </div>
+        <div class="insight-content">
+          <span class="insight-label">AI Insight</span>
+          <p>{{ insight }}</p>
+        </div>
       </div>
+    </div>
 
-      <div class="file-widget">
-
-        <div
-          class="file-card"
-          *ngFor="let file of response.files">
-
+    <!-- Downloadable Files -->
+    <div *ngIf="response.files?.length" class="surface-card files-section">
+      <div class="card-header">
+        <h3>Generated Files</h3>
+      </div>
+      <div class="file-grid">
+        <div class="file-card" *ngFor="let file of response.files">
           <div class="file-info">
-
-            <div class="file-icon">
-              📄
-            </div>
-
+            <div class="file-icon">📄</div>
             <div>
-
-              <div class="file-name">
-                {{ file.fileName }}
-              </div>
-
+              <div class="file-name">{{ file.fileName }}</div>
               <div class="file-meta">
-
                 {{ file.type }}
-
-                <span *ngIf="file.size">
-
-                  • {{ getFileSize(file.size) }}
-
-                </span>
-
+                <span *ngIf="file.size"> · {{ getFileSize(file.size) }}</span>
               </div>
-
             </div>
+          </div>
+          <a [href]="downloadUrl(file.downloadUrl)" target="_blank" class="download-btn">
+            Download
+          </a>
+        </div>
+      </div>
+    </div>
 
+    <!-- Widgets Responsive Grid -->
+    <div class="widgets-grid">
+      <ng-container *ngFor="let widget of response.layout?.widgets">
+
+        <!-- KPI Card -->
+        <div *ngIf="widget.type === 'KPI_CARD'" class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-title">{{ widget.title }}</span>
+            <span class="kpi-badge" *ngIf="widget.aggregation">{{ widget.aggregation }}</span>
+          </div>
+          <div class="kpi-value">{{ formatValue(getKpiValue(widget)) }}</div>
+        </div>
+
+        <!-- Chart Widget -->
+        <div *ngIf="isChartWidget(widget)" class="surface-card chart-card">
+          <div class="card-header">
+            <div>
+              <h3>{{ widget.title }}</h3>
+              <p class="card-subtitle">Click any data point to drill down</p>
+            </div>
+            <span class="chart-type-pill">{{ formatWidgetType(widget.type) }}</span>
+          </div>
+          <div
+            echarts
+            [options]="getChartOption(widget)"
+            (chartClick)="onChartClick($event, widget)"
+            class="chart">
+          </div>
+        </div>
+
+        <!-- Table Widget -->
+        <div *ngIf="widget.type === 'TABLE'" class="surface-card table-card">
+          <div class="card-header">
+            <div>
+              <h3>{{ widget.title }}</h3>
+              <p class="card-subtitle">{{ getDataset(widget).length }} rows returned</p>
+            </div>
           </div>
 
-          <a
-            [href]="downloadUrl(file.downloadUrl)"
-            target="_blank"
-            class="download-btn">
-
-            Download
-
-          </a>
-
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th *ngFor="let col of getColumnsFromDataset(widget)">
+                    {{ prettyColumn(col) }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  *ngFor="let row of getDataset(widget)"
+                  [class.opportunity-row]="isOpportunityRow(row)">
+                  <td *ngFor="let col of getColumnsFromDataset(widget)">
+                    {{ formatValue(row[col]) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
-      </div>
-
+      </ng-container>
     </div>
-
-    <ng-container
-      *ngFor="let widget of response.layout?.widgets">
-
-      <div
-  *ngIf="widget.type === 'KPI_CARD'"
-  class="kpi-card">
-
-  <div class="kpi-title">
-    {{ widget.title }}
-  </div>
-
-  <div class="kpi-value">
-    {{ formatValue(getKpiValue(widget)) }}
-  </div>
-
-</div>
-
-      <div
-  *ngIf="isChartWidget(widget)"
-  class="widget-card chart-widget">
-
-  <div class="widget-header">
-    <h3>
-      {{ widget.title }}
-    </h3>
-  </div>
-
-  <div
-    echarts
-    [options]="getChartOption(widget)"
-    (chartClick)="onChartClick($event, widget)"
-    class="chart">
-  </div>
-
-</div>
-
-      <div
-  *ngIf="widget.type === 'TABLE'"
-  class="widget-card">
-
-  <div class="widget-header">
-    <h3>
-      {{ widget.title }}
-    </h3>
-  </div>
-
-  <div class="table-wrapper">
-
-    <table>
-
-      <thead>
-        <tr>
-          <th
-            *ngFor="let col of getColumnsFromDataset(widget)">
-            {{ prettyColumn(col) }}
-          </th>
-        </tr>
-      </thead>
-
-      <tbody>
-
-        <tr
-          *ngFor="let row of getDataset(widget)"
-          [class.opportunity-row]="isOpportunityRow(row)">
-
-          <td
-            *ngFor="let col of getColumnsFromDataset(widget)">
-            {{ formatValue(row[col]) }}
-          </td>
-
-        </tr>
-
-      </tbody>
-
-    </table>
-
-  </div>
-
-</div>
-
-    </ng-container>
-
-  </div>
-
+  </section>
 </div>

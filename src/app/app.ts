@@ -60,6 +60,8 @@ export class App implements OnDestroy {
 
   showTraceDrawer = false;
 
+  sqlCopied = false;
+
   response: any = null;
 
   loading = false;
@@ -321,21 +323,21 @@ export class App implements OnDestroy {
   }
 
   removeFilter(key: string): void {
-  const updated = { ...this.activeFilters };
-  delete updated[key];
-  this.activeFilters = updated;
+    const updated = { ...this.activeFilters };
+    delete updated[key];
+    this.activeFilters = updated;
 
-  const nextPrompt = this.rebuildPromptFromFilters();
-  this.prompt = nextPrompt;
+    const nextPrompt = this.rebuildPromptFromFilters();
+    this.prompt = nextPrompt;
 
-  if (!this.hasActiveFilters()) {
-    this.sessionId = this.createSessionId();
+    if (!this.hasActiveFilters()) {
+      this.sessionId = this.createSessionId();
+    }
+
+    if (nextPrompt.trim() && !this.loading) {
+      this.analyze(nextPrompt);
+    }
   }
-
-  if (nextPrompt.trim() && !this.loading) {
-    this.analyze(nextPrompt);
-  }
-}
 
   clearFiltersAndSession(): void {
     this.activeFilters = {};
@@ -351,6 +353,24 @@ export class App implements OnDestroy {
 
   toggleTraceDrawer(): void {
     this.showTraceDrawer = !this.showTraceDrawer;
+  }
+
+  formatWidgetType(type: string | undefined): string {
+    return String(type ?? '').replace(/_/g, ' ');
+  }
+
+  copySql(sql: string): void {
+    if (!sql || typeof navigator === 'undefined' || !navigator.clipboard) {
+      return;
+    }
+    navigator.clipboard.writeText(sql).then(() => {
+      this.sqlCopied = true;
+      this.cdr.detectChanges();
+      setTimeout(() => {
+        this.sqlCopied = false;
+        this.cdr.detectChanges();
+      }, 1800);
+    });
   }
 
   private hasActiveFilters(): boolean {

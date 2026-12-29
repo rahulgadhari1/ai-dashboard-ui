@@ -1,9 +1,8 @@
+// src/app/app.config.ts
 import { ApplicationConfig } from '@angular/core';
-
 import { provideRouter } from '@angular/router';
-
-import { provideHttpClient } from '@angular/common/http';
-
+import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
 import { provideEchartsCore } from 'ngx-echarts';
 
 import { routes } from './app.routes';
@@ -52,16 +51,13 @@ import {
 // RENDERER
 // =====================================================
 
-import {
-  CanvasRenderer
-} from 'echarts/renderers';
+import { CanvasRenderer } from 'echarts/renderers';
 
 // =====================================================
 // REGISTER ECHARTS MODULES
 // =====================================================
 
 echarts.use([
-
   // Basic charts
   LineChart,
   BarChart,
@@ -78,16 +74,12 @@ echarts.use([
   TooltipComponent,
   LegendComponent,
   TitleComponent,
-
   DatasetComponent,
   TransformComponent,
-
   DataZoomComponent,
   DataZoomInsideComponent,
   DataZoomSliderComponent,
-
   VisualMapComponent,
-
   ToolboxComponent,
   MarkPointComponent,
   MarkLineComponent,
@@ -101,16 +93,12 @@ echarts.use([
 // =====================================================
 
 export const appConfig: ApplicationConfig = {
-
   providers: [
-
     provideRouter(routes),
-
-    provideHttpClient(),
-
+    provideHttpClient(withFetch()),
+    provideClientHydration(withEventReplay()),
     provideEchartsCore({
       echarts
     })
-
   ]
 };

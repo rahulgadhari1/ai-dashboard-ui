@@ -1,64 +1,97 @@
+/* src/app/semantic-approval/semantic-approval.component.scss */
 .approval-page {
-  padding: 24px;
-  background: #f5f7fb;
-  min-height: 100vh;
-  font-family: Arial, sans-serif;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  gap: 16px;
+  margin-bottom: 20px;
 
   h2 {
     margin: 0;
-    color: #183153;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
   }
 
   p {
-    color: #64748b;
-    margin-top: 8px;
+    color: var(--text-muted);
+    margin: 6px 0 0;
+    font-size: 14px;
   }
 }
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  box-shadow: var(--shadow-xs);
 
   label {
     display: flex;
     align-items: center;
     gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
   }
 
   .count {
     margin-left: auto;
+    font-size: 12.5px;
     font-weight: 600;
-    color: #334155;
+    color: var(--text-secondary);
+    background: var(--bg-subtle);
+    padding: 5px 12px;
+    border-radius: 999px;
   }
 }
 
 input,
 select {
-  padding: 8px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: white;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:focus {
+    border-color: var(--border-focus);
+    box-shadow: var(--shadow-focus);
+  }
 }
 
 .term-input {
-  min-width: 180px;
+  min-width: 200px;
 }
 
 button {
   border: none;
-  border-radius: 6px;
-  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
   cursor: pointer;
+  font-size: 13px;
   font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
 
   &:disabled {
     opacity: 0.5;
@@ -67,20 +100,21 @@ button {
 }
 
 .refresh-button {
-  background: #2563eb;
-  color: white;
+  background: var(--accent-primary);
+  color: #ffffff;
 }
 
 .toolbar button {
-  background: #334155;
-  color: white;
+  background: var(--text-primary);
+  color: #ffffff;
 }
 
 .table-container {
   overflow-x: auto;
-  background: white;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-sm);
 }
 
 table {
@@ -91,20 +125,28 @@ table {
 
 th,
 td {
-  padding: 12px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 13px 14px;
+  border-bottom: 1px solid #f1f5f9;
   text-align: left;
 }
 
 th {
-  background: #eaf0f8;
-  color: #334155;
-  font-size: 13px;
+  background: var(--bg-canvas);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-light);
 }
 
 td {
   font-size: 13px;
-  color: #475569;
+  color: var(--text-primary);
+}
+
+tbody tr:hover {
+  background: var(--bg-canvas);
 }
 
 .actions {
@@ -113,43 +155,51 @@ td {
 }
 
 .approve {
-  background: #16a34a;
-  color: white;
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
 }
 
 .reject {
-  background: #dc2626;
-  color: white;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
 }
 
 .status {
-  background: #fef3c7;
-  color: #92400e;
-  padding: 5px 9px;
-  border-radius: 20px;
-  font-size: 12px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border: 1px solid var(--warning-border);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 
 .message {
-  padding: 12px;
-  margin-bottom: 15px;
-  border-radius: 6px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
 .error {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
 }
 
 .success {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
 }
 
 .loading,
 .empty {
-  padding: 24px;
+  padding: 36px;
   text-align: center;
-  color: #64748b;
+  color: var(--text-muted);
+  font-size: 14px;
 }
