@@ -321,17 +321,21 @@ export class App implements OnDestroy {
   }
 
   removeFilter(key: string): void {
-    const updated = { ...this.activeFilters };
-    delete updated[key];
-    this.activeFilters = updated;
+  const updated = { ...this.activeFilters };
+  delete updated[key];
+  this.activeFilters = updated;
 
-    const nextPrompt = this.rebuildPromptFromFilters();
-    this.prompt = nextPrompt;
+  const nextPrompt = this.rebuildPromptFromFilters();
+  this.prompt = nextPrompt;
 
-    if (nextPrompt.trim() && !this.loading) {
-      this.analyze(nextPrompt);
-    }
+  if (!this.hasActiveFilters()) {
+    this.sessionId = this.createSessionId();
   }
+
+  if (nextPrompt.trim() && !this.loading) {
+    this.analyze(nextPrompt);
+  }
+}
 
   clearFiltersAndSession(): void {
     this.activeFilters = {};
@@ -498,6 +502,39 @@ export class App implements OnDestroy {
           primaryChart.seriesField = this.response.datasets.seriesDimension;
         }
         this.adaptSingleBucketMultiSeriesChart(primaryChart);
+      }
+    }
+
+    const hasChartWidget = widgets.some(w => w && this.isChartWidget(w));
+    const intent = String(
+      this.response?.datasets?.businessIntent ?? this.response?.intent ?? ''
+    ).toUpperCase();
+    const isContribution =
+      intent.includes('CONTRIBUTION') ||
+      intent.includes('SHARE') ||
+      responseChartType === 'DONUT_CHART' ||
+      responseChartType === 'PIE_CHART';
+
+    if (!hasChartWidget && isContribution) {
+      const tableData = Array.isArray(this.response?.datasets?.tableData)
+        ? this.response.datasets.tableData
+        : [];
+      if (tableData.length > 1) {
+        const keys = Object.keys(tableData[0] ?? {});
+        const dimCol = keys.find(k => typeof tableData[0][k] === 'string');
+        const numCol = keys.find(k => typeof tableData[0][k] === 'number' || Number.isFinite(Number(tableData[0][k])));
+        if (dimCol && numCol) {
+          const donutWidget: WidgetDefinition = {
+            widgetId: `widget_${widgets.length + 1}`,
+            type: responseChartType === 'PIE_CHART' ? 'PIE_CHART' : 'DONUT_CHART',
+            title: 'Contribution Breakdown',
+            dataSource: 'tableData',
+            xAxis: dimCol,
+            yAxis: [numCol],
+            seriesField: null
+          };
+          widgets.unshift(donutWidget);
+        }
       }
     }
   }
